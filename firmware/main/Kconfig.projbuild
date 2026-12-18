@@ -1,0 +1,85 @@
+menu "EduBot AI Configuration (Xiaozhi-Style)"
+
+    config EDUBOT_FIRMWARE_VERSION
+        string "Firmware Semantic Version"
+        default "1.0.0"
+        help
+            Semantic version reported to POST /api/v1/ota/check (e.g. 1.0.0).
+
+    config EDUBOT_OTA_URL
+        string "Default Backend / OTA Server Base URL"
+        default "http://192.168.1.100:8000"
+        help
+            Base URL of the EduBot AI FastAPI backend. Can be overridden at runtime via Captive Portal (NVS).
+
+    choice EDUBOT_DISPLAY_TYPE
+        prompt "TFT Display Controller (SPI2_HOST)"
+        default EDUBOT_DISPLAY_ST7789
+        help
+            Select the TFT controller connected to SPI2_HOST (GPIO 9-14).
+
+        config EDUBOT_DISPLAY_ST7789
+            bool "ST7789 (240x240 / 240x320 IPS)"
+        config EDUBOT_DISPLAY_GC9A01
+            bool "GC9A01 (240x240 Round IPS)"
+    endchoice
+
+    config EDUBOT_DISPLAY_WIDTH
+        int "Display Width (px)"
+        default 240
+        range 128 320
+
+    config EDUBOT_DISPLAY_HEIGHT
+        int "Display Height (px)"
+        default 240
+        range 128 320
+
+    config EDUBOT_LVGL_VI_FONT
+        bool "Use Custom Embedded Vietnamese UTF-8 LVGL Font (lv_font_vietnamese_16)"
+        default n
+        help
+            Enable if you added a generated Vietnamese LVGL font symbol `lv_font_vietnamese_16`.
+            When disabled (default), DisplayUI uses built-in Montserrat fonts and automatically
+            transliterates Vietnamese UTF-8 subtitles cleanly so missing-glyph boxes never appear.
+
+    config EDUBOT_ENABLE_WAKE_WORD
+        bool "Enable ESP-SR WakeNet + AFE (Noise Suppression / VAD)"
+        default y
+        help
+            Enables onboard WakeNet keyword detection and AFE frontend on ESP32-S3.
+
+    config EDUBOT_ENABLE_AEC
+        bool "Enable 2-Channel Acoustic Echo Cancellation (Mic + Speaker Ref)"
+        depends on EDUBOT_ENABLE_WAKE_WORD
+        default y
+        help
+            Feeds speaker playback PCM16 as reference channel (total_ch_num=2, mic_num=1, ref_num=1)
+            so ESP-SR AEC cancels robot speaker echo during Barge-in. Disable to run 1-ch mic-only AFE.
+
+    config EDUBOT_DEFAULT_LANGUAGE
+        string "Default Language Code (vi / en)"
+        default "vi"
+
+    config EDUBOT_MAX_VOLUME_PERCENT
+        int "Child-Safe Maximum Speaker Volume (%)"
+        default 75
+        range 10 75
+        help
+            Hard upper limit enforced by HAL I2S amp driver to protect young children's hearing (<= 75%).
+
+    config EDUBOT_CHIME_ON_LISTEN
+        bool "Play gentle Chime SFX on listen start"
+        default y
+
+    config EDUBOT_ENABLE_NFC
+        bool "Enable PN532 NFC/RFID Learning Card Reader on I2C (GPIO 41/42)"
+        default n
+        help
+            Polls an optional PN532 NFC module on I2C_NUM_0 (SDA=GPIO41, SCL=GPIO42, addr=0x24).
+            Safely skips without boot error if hardware module is not attached.
+
+    config EDUBOT_WIFI_AP_PREFIX
+        string "Captive Portal Wi-Fi AP Prefix"
+        default "EduBot-"
+
+endmenu

@@ -1,0 +1,115 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: edubot-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-edubot}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-edubot_dev_password_change_me}
+      POSTGRES_DB: ${POSTGRES_DB:-edubot_ai}
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-edubot} -d ${POSTGRES_DB:-edubot_ai}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - edubot_net
+
+  redis:
+    image: redis:7-alpine
+    container_name: edubot-redis
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks:
+      - edubot_net
+
+  backend:
+    image: robotai-backend:latest
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: edubot-backend
+    restart: unless-stopped
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      APP_ENV: ${APP_ENV:-development}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      SYSTEM_CONFIG_PATH: /app/config/system.config.yaml
+      OTA_STORAGE_DIR: /app/storage/ota_bins
+      DATABASE_URL: ${DATABASE_URL:-postgresql+asyncpg://edubot:edubot_dev_password_change_me@postgres:5432/edubot_ai}
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
+      JWT_SECRET: ${JWT_SECRET:-dev_jwt_secret_replace_with_64_hex_chars_before_production_use_01}
+      FERNET_KEY: ${FERNET_KEY:-ZmDfcTF7_60GrrY167zsiPd67pEvs0aGOv2oasOM1Pg=}
+      INITIAL_ADMIN_EMAIL: ${INITIAL_ADMIN_EMAIL:-admin@edubot.local}
+      INITIAL_ADMIN_PASSWORD: ${INITIAL_ADMIN_PASSWORD:-Admin@EduBot2026!}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173,http://127.0.0.1:5173,http://localhost:3000}
+      SERVER_PUBLIC_URL: ${SERVER_PUBLIC_URL:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      DEEPGRAM_API_KEY: ${DEEPGRAM_API_KEY:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      ELEVENLABS_API_KEY: ${ELEVENLABS_API_KEY:-}
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+    ports:
+      - "0.0.0.0:8000:8000"
+    volumes:
+      - ./config:/app/config:ro
+      - ./storage/ota_bins:/app/storage/ota_bins
+      - ./backend/app:/app/app
+      - ./backend/alembic:/app/alembic
+      - ./backend/models:/app/models
+      - ./backend/scripts:/app/scripts
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/system/health', timeout=3)\""]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
+    networks:
+      - edubot_net
+
+  frontend:
+    image: robotai-frontend:latest
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        VITE_APP_NAME: ${VITE_APP_NAME:-EduBot AI}
+    container_name: edubot-frontend
+    restart: unless-stopped
+    ports:
+      - "0.0.0.0:5173:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+    networks:
+      - edubot_net
+
+volumes:
+  postgres_data:
+    driver: local
+  redis_data:
+    driver: local
+
+networks:
+  edubot_net:
+    driver: bridge

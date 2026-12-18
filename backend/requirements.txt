@@ -1,0 +1,37 @@
+# Web Framework & ASGI
+fastapi==0.115.6
+uvicorn[standard]==0.32.1
+python-multipart==0.0.20
+websockets==13.1
+
+# Config & Validation
+pydantic==2.10.4
+pydantic-settings==2.7.0
+email-validator==2.2.0
+PyYAML==6.0.2
+
+# Database & Migrations
+SQLAlchemy==2.0.36
+asyncpg==0.30.0
+aiosqlite==0.20.0
+alembic==1.14.0
+greenlet==3.1.1
+
+# Cache / PubSub / Rate Limiting
+redis==5.2.1
+
+# Security (Argon2, JWT, Fernet)
+argon2-cffi==23.1.0
+PyJWT==2.10.1
+cryptography==44.0.0
+
+# HTTP Client & Cloud AI / Audio (Phase 3 ready)
+httpx==0.28.1
+edge-tts==7.4.2
+numpy==2.2.1
+opuslib==3.0.1
+onnxruntime==1.20.1
+
+# Testing
+pytest==8.3.4
+pytest-asyncio==0.25.0

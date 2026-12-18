@@ -1,0 +1,54 @@
+# Secrets & Environment (NEVER commit real keys/tokens)
+.env
+.env.*
+!.env.example
+
+# Python / Backend
+backend/.venv/
+.venv/
+venv/
+**/__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+.coverage
+*.db
+*.sqlite
+*.sqlite3
+
+# Pre-downloaded AI model binaries (fetched automatically via backend/scripts/download_silero_vad.py)
+backend/models/*.onnx
+backend/models/*.part
+!backend/models/.gitkeep
+
+# Node / Frontend
+frontend/node_modules/
+frontend/dist/
+node_modules/
+dist/
+build/
+.vite/
+*.local
+
+# ESP-IDF / Firmware
+firmware/build/
+firmware/managed_components/
+firmware/sdkconfig
+firmware/sdkconfig.old
+firmware/dependencies.lock
+
+# Storage (keep directory marker, ignore compiled firmware binaries & manifests)
+storage/ota_bins/*.bin
+storage/ota_bins/*.elf
+storage/ota_bins/*.json
+!storage/ota_bins/.gitkeep
+
+# Logs, OS & IDE
+*.log
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

@@ -1,0 +1,78 @@
+name: EduBot AI CI
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+    branches: ["main"]
+
+jobs:
+  backend:
+    name: Backend (Pytest & Alembic)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+          cache-dependency-path: backend/requirements.txt
+
+      - name: Install native audio & Python dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libopus0 libopus-dev ffmpeg
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Download Silero VAD ONNX (non-fatal if offline)
+        run: python scripts/download_silero_vad.py --allow-offline
+
+      - name: Verify single Alembic migration head
+        run: |
+          HEADS=$(alembic heads)
+          echo "$HEADS"
+          COUNT=$(echo "$HEADS" | grep -c "(head)")
+          test "$COUNT" -eq 1
+
+      - name: Run Backend pytest suite
+        run: pytest -v
+
+  frontend:
+    name: Frontend (TypeScript Strict & Vite Build)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Type-check & build production bundle
+        run: npm run build
+
+  infra:
+    name: Infrastructure (Docker Compose Validation)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Validate docker-compose.yml
+        run: docker compose config --quiet
