@@ -6,6 +6,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "sdkconfig.h"
+#include "config/firmware_config.h"
 
 namespace edubot {
 
@@ -48,12 +49,12 @@ void EduBotApp::TransitionTo(DeviceState next_state) {
     switch (next_state) {
         case DeviceState::kIdle:
             audio_.SetCaptureStreaming(false);
-            display_.SetBacklightPercent(85);
+            display_.SetBacklightPercent(config::kBacklightDefaultPercent);
             display_.ShowFace(current_emotion_, "San sang");
             led_.SetColor(56, 189, 248, "solid");
             break;
         case DeviceState::kListening:
-            display_.SetBacklightPercent(95);
+            display_.SetBacklightPercent(config::kBacklightListenPercent);
             display_.ShowFace("listening", "Dang nghe be...");
             led_.SetColor(52, 211, 153, "breathe");
             audio_.SetCaptureStreaming(true);
@@ -72,7 +73,7 @@ void EduBotApp::TransitionTo(DeviceState next_state) {
             audio_.SetCaptureStreaming(false);
             audio_.FlushSpeaker();
             i2s_.SetAmpEnabled(false);
-            display_.SetBacklightPercent(12);
+            display_.SetBacklightPercent(config::kBacklightSleepPercent);
             display_.ShowFace("sleepy", "Dang ngu ngon...");
             led_.Off();
             break;
@@ -148,10 +149,10 @@ void EduBotApp::OnInputEvent(hal::InputEvent evt) {
             esp_restart();
             break;
         case hal::InputEvent::kVolUp:
-            i2s_.SetVolumePercent(i2s_.GetVolumePercent() + 5);
+            i2s_.SetVolumePercent(i2s_.GetVolumePercent() + config::kVolumeStepPercent);
             break;
         case hal::InputEvent::kVolDown:
-            i2s_.SetVolumePercent(i2s_.GetVolumePercent() - 5);
+            i2s_.SetVolumePercent(i2s_.GetVolumePercent() - config::kVolumeStepPercent);
             break;
         case hal::InputEvent::kTouchHeadPat:
             if (!ws_.IsConnected()) {
@@ -170,7 +171,7 @@ void EduBotApp::OnInputEvent(hal::InputEvent evt) {
 void EduBotApp::StartOfflineLullaby() {
     ESP_LOGI(kTag, "Starting Offline Lullaby mode (SPIFFS /storage/sfx/lullaby.wav or melody fallback)");
     i2s_.SetAmpEnabled(true);
-    display_.SetBacklightPercent(18);
+    display_.SetBacklightPercent(config::kBacklightLullabyPercent);
     display_.ShowFace("sleepy", "Ru ngu Offline");
     display_.ShowSubtitle("Chuc be ngu that ngon nhe...");
     led_.SetColor(255, 180, 90, "breathe");
@@ -264,7 +265,7 @@ void EduBotApp::Run() {
 
     mac_address_ = wifi_.GetMacAddress();
     ESP_LOGI(kTag, "EduBot ESP32-S3 N16R8 booting (MAC=%s, FW=%s)",
-             mac_address_.c_str(), CONFIG_EDUBOT_FIRMWARE_VERSION);
+             mac_address_.c_str(), config::kFirmwareVersion);
 
     // 2. Wi-Fi Provisioning (Captive Portal if unconfigured or PTT held at boot)
     wifi::WifiConfig wcfg;
@@ -300,7 +301,7 @@ void EduBotApp::Run() {
         } else {
             display_.ShowSubtitle("Cho ket noi Server...");
         }
-        vTaskDelay(pdMS_TO_TICKS(5000));
+        vTaskDelay(pdMS_TO_TICKS(config::kActivationPollIntervalMs));
     }
 
     // 4. Perform automatic Dual-OTA update if server published newer firmware
@@ -332,9 +333,9 @@ void EduBotApp::Run() {
             }
         }));
 
-    // 6. Periodic Battery & RSSI Telemetry Loop (every 30s)
+    // 6. Periodic Battery & RSSI Telemetry Loop (synced with system.config.yaml heartbeat_interval_seconds)
     while (true) {
-        vTaskDelay(pdMS_TO_TICKS(30000));
+        vTaskDelay(pdMS_TO_TICKS(config::kTelemetryIntervalMs));
         if (ws_.IsConnected()) {
             ws_.SendTelemetry(battery_.ReadPercent(), wifi_.GetRssi());
         }

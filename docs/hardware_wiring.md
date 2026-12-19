@@ -1,6 +1,6 @@
 # EduBot AI — Hướng dẫn Đấu nối Phần cứng (ESP32-S3 N16R8)
 
-Tài liệu này định nghĩa sơ đồ chân chuẩn (Pinout) và các nguyên tắc thiết kế điện tử an toàn cho bo mạch **ESP32-S3-WROOM-1-N16R8** (16MB Quad/Octal Flash, **8MB Octal SPI PSRAM**). Mọi định nghĩa trong tài liệu này khớp 100% với tệp `firmware/main/config/board_config.h`.
+Tài liệu này định nghĩa sơ đồ chân chuẩn (Pinout) và các nguyên tắc thiết kế điện tử an toàn cho bo mạch **ESP32-S3-WROOM-1-N16R8** (16MB Quad/Octal Flash, **8MB Octal SPI PSRAM**). Mọi định nghĩa trong tài liệu này khớp 100% với tệp cấu hình trung tâm duy nhất [`firmware/main/config/firmware_config.h`](../firmware/main/config/firmware_config.h) (và được kiểm chứng tự động qua `python firmware/scripts/sync_config.py --check`).
 
 ---
 

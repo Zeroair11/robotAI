@@ -5,7 +5,7 @@
 #include "esp_heap_caps.h"
 #include "esp_log.h"
 #include "esp_websocket_client.h"
-#include "audio_config.h"
+#include "config/firmware_config.h"
 
 namespace edubot::protocol {
 
@@ -36,9 +36,9 @@ esp_err_t WsClient::Connect(
     esp_websocket_client_config_t cfg = {};
     cfg.uri = ws_url.c_str();
     cfg.headers = headers.c_str();
-    cfg.buffer_size = 4096;
-    cfg.reconnect_timeout_ms = 4000;
-    cfg.network_timeout_ms = 10000;
+    cfg.buffer_size = static_cast<int>(config::kWsBufferSizeBytes);
+    cfg.reconnect_timeout_ms = static_cast<int>(config::kWsReconnectTimeoutMs);
+    cfg.network_timeout_ms = static_cast<int>(config::kWsNetworkTimeoutMs);
 
     auto handle = esp_websocket_client_init(&cfg);
     if (!handle) return ESP_FAIL;
@@ -109,7 +109,7 @@ void WsClient::SendOpusBinary(const uint8_t* data, size_t len) {
 void WsClient::SendHello() {
     cJSON* root = cJSON_CreateObject();
     cJSON_AddStringToObject(root, "type", "hello");
-    cJSON_AddNumberToObject(root, "version", audio::kProtocolVersion);
+    cJSON_AddNumberToObject(root, "version", config::kProtocolVersion);
     cJSON_AddStringToObject(root, "transport", "websocket");
     cJSON_AddStringToObject(root, "client_type", "esp32s3");
 
@@ -119,10 +119,10 @@ void WsClient::SendHello() {
     cJSON_AddBoolToObject(features, "barge_in", true);
 
     cJSON* ap = cJSON_AddObjectToObject(root, "audio_params");
-    cJSON_AddStringToObject(ap, "format", audio::kAudioFormat);
-    cJSON_AddNumberToObject(ap, "sample_rate", audio::kSampleRateHz);
-    cJSON_AddNumberToObject(ap, "channels", audio::kChannels);
-    cJSON_AddNumberToObject(ap, "frame_duration", audio::kFrameDurationMs);
+    cJSON_AddStringToObject(ap, "format", config::kAudioFormat);
+    cJSON_AddNumberToObject(ap, "sample_rate", config::kSampleRateHz);
+    cJSON_AddNumberToObject(ap, "channels", config::kChannels);
+    cJSON_AddNumberToObject(ap, "frame_duration", config::kFrameDurationMs);
 
     char* str = cJSON_PrintUnformatted(root);
     SendJson(str);

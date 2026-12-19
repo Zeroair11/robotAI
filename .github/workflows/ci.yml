@@ -44,6 +44,10 @@ jobs:
       - name: Run Backend pytest suite
         run: pytest -v
 
+      - name: Verify Firmware Single-Source Config & Pinout Parity
+        working-directory: .
+        run: python firmware/scripts/sync_config.py --check
+
   frontend:
     name: Frontend (TypeScript Strict & Vite Build)
     runs-on: ubuntu-latest

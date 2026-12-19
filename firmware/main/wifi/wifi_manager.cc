@@ -17,14 +17,13 @@
 #include "nvs.h"
 #include "nvs_flash.h"
 #include "sdkconfig.h"
+#include "config/firmware_config.h"
 
 namespace edubot::wifi {
 
 static constexpr const char* kTag = "WIFI_MGR";
-static constexpr const char* kNvsNamespace = "edubot_cfg";
 static constexpr EventBits_t kWifiConnectedBit = BIT0;
 static constexpr EventBits_t kWifiFailBit = BIT1;
-static constexpr uint16_t kDnsPort = 53;
 
 static EventGroupHandle_t s_wifi_events = nullptr;
 static int s_retry_count = 0;
@@ -33,7 +32,7 @@ static void WifiEventHandler(void*, esp_event_base_t base, int32_t id, void*) {
     if (base == WIFI_EVENT && id == WIFI_EVENT_STA_START) {
         esp_wifi_connect();
     } else if (base == WIFI_EVENT && id == WIFI_EVENT_STA_DISCONNECTED) {
-        if (s_retry_count < 8) {
+        if (s_retry_count < config::kWifiStaMaxRetries) {
             s_retry_count++;
             esp_wifi_connect();
         } else if (s_wifi_events) {
@@ -75,23 +74,23 @@ static std::string ReadNvsString(nvs_handle_t handle, const char* key, const std
 
 bool WifiManager::LoadConfig(WifiConfig& out_cfg) const {
     nvs_handle_t handle;
-    if (nvs_open(kNvsNamespace, NVS_READONLY, &handle) != ESP_OK) {
-        out_cfg.server_url = CONFIG_EDUBOT_OTA_URL;
+    if (nvs_open(config::kNvsNamespace, NVS_READONLY, &handle) != ESP_OK) {
+        out_cfg.server_url = config::kDefaultOtaServerUrl;
         return false;
     }
     out_cfg.ssid = ReadNvsString(handle, "wifi_ssid");
     out_cfg.password = ReadNvsString(handle, "wifi_pass");
-    out_cfg.server_url = ReadNvsString(handle, "server_url", CONFIG_EDUBOT_OTA_URL);
+    out_cfg.server_url = ReadNvsString(handle, "server_url", config::kDefaultOtaServerUrl);
     nvs_close(handle);
     return !out_cfg.ssid.empty();
 }
 
 esp_err_t WifiManager::SaveConfig(const WifiConfig& cfg) {
     nvs_handle_t handle;
-    ESP_ERROR_CHECK(nvs_open(kNvsNamespace, NVS_READWRITE, &handle));
+    ESP_ERROR_CHECK(nvs_open(config::kNvsNamespace, NVS_READWRITE, &handle));
     ESP_ERROR_CHECK(nvs_set_str(handle, "wifi_ssid", cfg.ssid.c_str()));
     ESP_ERROR_CHECK(nvs_set_str(handle, "wifi_pass", cfg.password.c_str()));
-    std::string url = cfg.server_url.empty() ? std::string(CONFIG_EDUBOT_OTA_URL) : cfg.server_url;
+    std::string url = cfg.server_url.empty() ? std::string(config::kDefaultOtaServerUrl) : cfg.server_url;
     ESP_ERROR_CHECK(nvs_set_str(handle, "server_url", url.c_str()));
     ESP_ERROR_CHECK(nvs_commit(handle));
     nvs_close(handle);
@@ -100,7 +99,7 @@ esp_err_t WifiManager::SaveConfig(const WifiConfig& cfg) {
 
 esp_err_t WifiManager::ClearConfig() {
     nvs_handle_t handle;
-    if (nvs_open(kNvsNamespace, NVS_READWRITE, &handle) == ESP_OK) {
+    if (nvs_open(config::kNvsNamespace, NVS_READWRITE, &handle) == ESP_OK) {
         nvs_erase_all(handle);
         nvs_commit(handle);
         nvs_close(handle);
@@ -143,7 +142,7 @@ std::string WifiManager::GetApSsid() const {
     esp_read_mac(mac, ESP_MAC_WIFI_STA);
     char suffix[8];
     std::snprintf(suffix, sizeof(suffix), "%02X%02X", mac[4], mac[5]);
-    return std::string(CONFIG_EDUBOT_WIFI_AP_PREFIX) + suffix;
+    return std::string(config::kWifiApPrefix) + suffix;
 }
 
 int WifiManager::GetRssi() const {
@@ -226,7 +225,7 @@ void WifiManager::DnsHijackTask(void* arg) {
 
     struct sockaddr_in addr = {};
     addr.sin_family = AF_INET;
-    addr.sin_port = htons(kDnsPort);
+    addr.sin_port = htons(config::kCaptiveDnsPort);
     addr.sin_addr.s_addr = htonl(INADDR_ANY);
 
     if (lwip_bind(sock, reinterpret_cast<struct sockaddr*>(&addr), sizeof(addr)) < 0) {
@@ -279,21 +278,24 @@ void WifiManager::DnsHijackTask(void* arg) {
         tx_buf[8] = 0x00; tx_buf[9] = 0x00;
         tx_buf[10] = 0x00; tx_buf[11] = 0x00;
 
-        // Append Answer RR: Name pointer to offset 12 (0xC00C), Type A (1), Class IN (1), TTL 60s, IP 192.168.4.1
-        static constexpr uint8_t kAnswerRr[16] = {
+        // Append Answer RR: Name pointer to offset 12 (0xC00C), Type A (1), Class IN (1), TTL 60s, SoftAP IP
+        const uint8_t answer_rr[16] = {
             0xC0, 0x0C,              // Pointer to QNAME at offset 12
             0x00, 0x01,              // TYPE = A
             0x00, 0x01,              // CLASS = IN
             0x00, 0x00, 0x00, 0x3C,  // TTL = 60 seconds
             0x00, 0x04,              // RDLENGTH = 4
-            192, 168, 4, 1           // RDATA = 192.168.4.1 (SoftAP Gateway)
+            config::kCaptivePortalIp[0],
+            config::kCaptivePortalIp[1],
+            config::kCaptivePortalIp[2],
+            config::kCaptivePortalIp[3],
         };
-        std::memcpy(tx_buf + question_end, kAnswerRr, sizeof(kAnswerRr));
+        std::memcpy(tx_buf + question_end, answer_rr, sizeof(answer_rr));
 
         lwip_sendto(
             sock,
             tx_buf,
-            static_cast<size_t>(question_end + sizeof(kAnswerRr)),
+            static_cast<size_t>(question_end + sizeof(answer_rr)),
             0,
             reinterpret_cast<struct sockaddr*>(&client_addr),
             client_len);

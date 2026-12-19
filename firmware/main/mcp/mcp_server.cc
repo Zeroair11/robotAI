@@ -3,7 +3,7 @@
 #include <algorithm>
 #include "cJSON.h"
 #include "esp_log.h"
-#include "audio_config.h"
+#include "config/firmware_config.h"
 
 namespace edubot::mcp {
 
@@ -63,7 +63,7 @@ std::string McpDeviceServer::HandleMcpPayload(const std::string& payload_json, c
             } else if (tool == "self.set_volume" && args && cb_.set_volume) {
                 cJSON* vol = cJSON_GetObjectItem(args, "volume");
                 if (cJSON_IsNumber(vol)) {
-                    int clamped = std::clamp(vol->valueint, 0, audio::kMaxSafeVolumePercent);
+                    int clamped = std::clamp(vol->valueint, 0, config::kMaxSafeVolumePercent);
                     cb_.set_volume(clamped);
                     cJSON_AddNumberToObject(result, "volume", clamped);
                 }

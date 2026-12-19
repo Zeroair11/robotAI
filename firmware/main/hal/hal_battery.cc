@@ -5,17 +5,17 @@
 #include "esp_adc/adc_cali_scheme.h"
 #include "esp_adc/adc_oneshot.h"
 #include "esp_log.h"
-#include "board_config.h"
+#include "config/firmware_config.h"
 
 namespace edubot::hal {
 
 static constexpr const char* kTag = "HAL_BAT";
 
 esp_err_t HalBattery::Init() {
-    // GPIO 1 maps to ADC1_CHANNEL_0 on ESP32-S3 -> 100% immune to Wi-Fi ADC2 contention
+    // Maps config::kPinBatteryAdc (GPIO 1 -> ADC1_CHANNEL_0) -> 100% immune to Wi-Fi ADC2 contention
     adc_unit_t unit = ADC_UNIT_1;
     adc_channel_t chan = ADC_CHANNEL_0;
-    ESP_ERROR_CHECK(adc_oneshot_io_to_channel(board::kPinBatteryAdc, &unit, &chan));
+    ESP_ERROR_CHECK(adc_oneshot_io_to_channel(config::kPinBatteryAdc, &unit, &chan));
     adc_channel_ = static_cast<int>(chan);
 
     adc_oneshot_unit_init_cfg_t init_cfg = {};
@@ -43,34 +43,32 @@ esp_err_t HalBattery::Init() {
         cali_handle_ = cali;
     }
     ESP_LOGI(kTag, "Initialized Battery ADC1 on GPIO %d (unit=%d ch=%d, Wi-Fi safe)",
-             board::kPinBatteryAdc, unit, adc_channel_);
+             config::kPinBatteryAdc, unit, adc_channel_);
     return ESP_OK;
 }
 
 int HalBattery::ReadMillivolts() {
-    if (!adc_handle_) return 4200;
+    if (!adc_handle_) return config::kBatteryFullMv;
     int raw = 0;
     esp_err_t err = adc_oneshot_read(
         static_cast<adc_oneshot_unit_handle_t>(adc_handle_),
         static_cast<adc_channel_t>(adc_channel_),
         &raw);
     if (err != ESP_OK) {
-        // ADC2 may temporarily return ESP_ERR_TIMEOUT during active Wi-Fi TX; keep cached reading
-        return 3000 + (last_percent_ * 12);
+        return config::kBatteryEmptyMv +
+               ((last_percent_ * (config::kBatteryFullMv - config::kBatteryEmptyMv)) / 100);
     }
 
     int mv = (raw * 3300) / 4095;
     if (cali_handle_) {
         adc_cali_raw_to_voltage(static_cast<adc_cali_handle_t>(cali_handle_), raw, &mv);
     }
-    // 100k / 100k voltage divider -> VBAT = 2 * V_ADC
-    return mv * 2;
+    return mv * config::kBatteryDividerMultiplier;
 }
 
 int HalBattery::ReadPercent() {
     const int mv = ReadMillivolts();
-    // Standard 1S Li-Ion discharge range: 3300mV (0%) -> 4200mV (100%)
-    int pct = ((mv - 3300) * 100) / (4200 - 3300);
+    int pct = ((mv - config::kBatteryEmptyMv) * 100) / (config::kBatteryFullMv - config::kBatteryEmptyMv);
     last_percent_ = std::clamp(pct, 0, 100);
     return last_percent_;
 }

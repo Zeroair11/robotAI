@@ -13,7 +13,7 @@
 #include "esp_spiffs.h"
 #include "freertos/task.h"
 #include "sdkconfig.h"
-#include "audio_config.h"
+#include "config/firmware_config.h"
 
 #ifdef CONFIG_EDUBOT_ENABLE_WAKE_WORD
 #include "esp_afe_sr_iface.h"
@@ -50,7 +50,7 @@ esp_err_t AudioPipeline::Init(OpusFrameCallback on_opus_tx, WakeWordCallback on_
 
     // 1. Allocate Speaker Playback RingBuffer in 8MB Octal PSRAM
     spk_ringbuf_storage_ = static_cast<uint8_t*>(
-        heap_caps_malloc(kSpeakerRingBufferBytes, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
+        heap_caps_malloc(config::kSpeakerRingBufferBytes, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
     spk_ringbuf_struct_ = static_cast<StaticRingbuffer_t*>(
         heap_caps_malloc(sizeof(StaticRingbuffer_t), MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT));
     if (!spk_ringbuf_storage_ || !spk_ringbuf_struct_) {
@@ -58,11 +58,11 @@ esp_err_t AudioPipeline::Init(OpusFrameCallback on_opus_tx, WakeWordCallback on_
         return ESP_ERR_NO_MEM;
     }
     spk_ringbuf_ = xRingbufferCreateStatic(
-        kSpeakerRingBufferBytes, RINGBUF_TYPE_BYTEBUF, spk_ringbuf_storage_, spk_ringbuf_struct_);
+        config::kSpeakerRingBufferBytes, RINGBUF_TYPE_BYTEBUF, spk_ringbuf_storage_, spk_ringbuf_struct_);
 
     // 2. Allocate Speaker Reference RingBuffer in PSRAM (for 2-channel AEC)
     spk_ref_storage_ = static_cast<uint8_t*>(
-        heap_caps_malloc(kRefRingBufferBytes, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
+        heap_caps_malloc(config::kAecRefRingBufferBytes, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
     spk_ref_struct_ = static_cast<StaticRingbuffer_t*>(
         heap_caps_malloc(sizeof(StaticRingbuffer_t), MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT));
     if (!spk_ref_storage_ || !spk_ref_struct_) {
@@ -70,13 +70,13 @@ esp_err_t AudioPipeline::Init(OpusFrameCallback on_opus_tx, WakeWordCallback on_
         return ESP_ERR_NO_MEM;
     }
     spk_ref_ringbuf_ = xRingbufferCreateStatic(
-        kRefRingBufferBytes, RINGBUF_TYPE_BYTEBUF, spk_ref_storage_, spk_ref_struct_);
+        config::kAecRefRingBufferBytes, RINGBUF_TYPE_BYTEBUF, spk_ref_storage_, spk_ref_struct_);
 
     // 3. Initialize Opus 60ms Encoder (16kHz, Mono, 24kbps VOIP)
     esp_opus_enc_config_t enc_cfg = ESP_OPUS_ENC_CONFIG_DEFAULT();
-    enc_cfg.sample_rate = kSampleRateHz;
-    enc_cfg.channel = kChannels;
-    enc_cfg.bitrate = kOpusBitrateBps;
+    enc_cfg.sample_rate = config::kSampleRateHz;
+    enc_cfg.channel = config::kChannels;
+    enc_cfg.bitrate = config::kOpusBitrateBps;
     enc_cfg.frame_duration = ESP_OPUS_ENC_FRAME_DURATION_60_MS;
     enc_cfg.application_mode = ESP_OPUS_ENC_APPLICATION_VOIP;
     enc_cfg.complexity = 2;
@@ -87,8 +87,8 @@ esp_err_t AudioPipeline::Init(OpusFrameCallback on_opus_tx, WakeWordCallback on_
 
     // 4. Initialize Opus 60ms Decoder (16kHz, Mono)
     esp_opus_dec_cfg_t dec_cfg = ESP_OPUS_DEC_CONFIG_DEFAULT();
-    dec_cfg.sample_rate = kSampleRateHz;
-    dec_cfg.channel = kChannels;
+    dec_cfg.sample_rate = config::kSampleRateHz;
+    dec_cfg.channel = config::kChannels;
     dec_cfg.frame_duration = ESP_OPUS_DEC_FRAME_DURATION_60_MS;
     if (esp_opus_dec_open(&dec_cfg, sizeof(dec_cfg), &opus_dec_) != ESP_AUDIO_ERR_OK) {
         ESP_LOGE(kTag, "Failed to open Opus decoder");
@@ -146,7 +146,7 @@ esp_err_t AudioPipeline::Init(OpusFrameCallback on_opus_tx, WakeWordCallback on_
     xTaskCreatePinnedToCore(CaptureTask, "audio_cap", 8192, this, 6, nullptr, 1);
     xTaskCreatePinnedToCore(PlaybackTask, "audio_play", 6144, this, 6, nullptr, 0);
     ESP_LOGI(kTag, "AudioPipeline ready (%dHz, %dch, %dms Opus, zero-alloc hot loops)",
-             kSampleRateHz, kChannels, kFrameDurationMs);
+             config::kSampleRateHz, config::kChannels, config::kFrameDurationMs);
     return ESP_OK;
 }
 
@@ -264,22 +264,22 @@ esp_err_t AudioPipeline::MountStorageSpiffs() {
         return ESP_OK;
     }
     esp_vfs_spiffs_conf_t conf = {
-        .base_path = "/storage",
-        .partition_label = "storage",
+        .base_path = config::kSpiffsMountPath,
+        .partition_label = config::kSpiffsPartitionLabel,
         .max_files = 5,
         .format_if_mount_failed = false,
     };
     const esp_err_t err = esp_vfs_spiffs_register(&conf);
     if (err != ESP_OK) {
-        ESP_LOGW(kTag, "SPIFFS 'storage' partition not mounted (%s); using synthesized SFX fallback",
-                 esp_err_to_name(err));
+        ESP_LOGW(kTag, "SPIFFS '%s' partition not mounted (%s); using synthesized SFX fallback",
+                 config::kSpiffsPartitionLabel, esp_err_to_name(err));
         storage_mounted_.store(false);
         return err;
     }
     size_t total = 0, used = 0;
-    if (esp_spiffs_info("storage", &total, &used) == ESP_OK) {
-        ESP_LOGI(kTag, "Mounted SPIFFS /storage (%u/%u bytes used) for offline SFX & lullabies",
-                 static_cast<unsigned>(used), static_cast<unsigned>(total));
+    if (esp_spiffs_info(config::kSpiffsPartitionLabel, &total, &used) == ESP_OK) {
+        ESP_LOGI(kTag, "Mounted SPIFFS %s (%u/%u bytes used) for offline SFX & lullabies",
+                 config::kSpiffsMountPath, static_cast<unsigned>(used), static_cast<unsigned>(total));
     }
     storage_mounted_.store(true);
     return ESP_OK;
@@ -343,7 +343,7 @@ void AudioPipeline::PlaySfx(const std::string& name) {
     else if (name == "pat_giggle") file_key = "giggle";
     else if (name == "sleep") file_key = "lullaby";
 
-    const std::string wav_path = "/storage/sfx/" + file_key + ".wav";
+    const std::string wav_path = std::string(config::kSpiffsMountPath) + "/sfx/" + file_key + ".wav";
     if (TryPlayWavFromStorage(wav_path)) {
         return;
     }
@@ -376,7 +376,7 @@ void AudioPipeline::PlaySfx(const std::string& name) {
         const float freq = notes[n];
         for (size_t i = 0; i < n_samples; ++i) {
             const float env = 1.0f - (static_cast<float>(i) / static_cast<float>(n_samples));
-            const float s = std::sin(2.0f * 3.14159265f * freq * static_cast<float>(i) / static_cast<float>(kSampleRateHz));
+            const float s = std::sin(2.0f * 3.14159265f * freq * static_cast<float>(i) / static_cast<float>(config::kSampleRateHz));
             sfx_note_buf_[i] = static_cast<int16_t>(9000.0f * env * s);
         }
         EmitPcmBlock(sfx_note_buf_.data(), n_samples);
@@ -385,7 +385,7 @@ void AudioPipeline::PlaySfx(const std::string& name) {
 
 void AudioPipeline::PlayOfflineLullaby() {
     // Prefer `/storage/sfx/lullaby.wav`; fallback to gentle Twinkle-Star lullaby melody
-    if (TryPlayWavFromStorage("/storage/sfx/lullaby.wav")) {
+    if (TryPlayWavFromStorage(std::string(config::kSpiffsMountPath) + "/sfx/lullaby.wav")) {
         return;
     }
     static constexpr float kLullabyNotes[8] = {
@@ -397,7 +397,7 @@ void AudioPipeline::PlayOfflineLullaby() {
             for (size_t i = 0; i < n_samples; ++i) {
                 const float phase = static_cast<float>(rep * n_samples + i) / static_cast<float>(n_samples * 2);
                 const float env = std::sin(3.14159265f * phase);
-                const float s = std::sin(2.0f * 3.14159265f * freq * static_cast<float>(i) / static_cast<float>(kSampleRateHz));
+                const float s = std::sin(2.0f * 3.14159265f * freq * static_cast<float>(i) / static_cast<float>(config::kSampleRateHz));
                 sfx_note_buf_[i] = static_cast<int16_t>(5500.0f * env * s);
             }
             EmitPcmBlock(sfx_note_buf_.data(), n_samples);
@@ -410,8 +410,8 @@ void AudioPipeline::CaptureTask(void* arg) {
 
     while (self->running_.load()) {
         size_t samples_read = 0;
-        if (self->i2s_.ReadMicPcm16(self->capture_pcm_buf_.data(), kSamplesPerFrame, &samples_read, 100) != ESP_OK ||
-            samples_read < static_cast<size_t>(kSamplesPerFrame)) {
+        if (self->i2s_.ReadMicPcm16(self->capture_pcm_buf_.data(), config::kSamplesPerFrame, &samples_read, 100) != ESP_OK ||
+            samples_read < static_cast<size_t>(config::kSamplesPerFrame)) {
             continue;
         }
 
@@ -421,7 +421,7 @@ void AudioPipeline::CaptureTask(void* arg) {
         if (self->capture_streaming_.load() && self->opus_enc_ && self->on_opus_tx_) {
             esp_audio_enc_in_frame_t in_frame = {
                 .buffer = reinterpret_cast<uint8_t*>(self->capture_pcm_buf_.data()),
-                .len = static_cast<uint32_t>(kPcmBytesPerFrame),
+                .len = static_cast<uint32_t>(config::kPcmBytesPerFrame),
             };
             esp_audio_enc_out_frame_t out_frame = {
                 .buffer = self->opus_tx_buf_.data(),
@@ -442,7 +442,7 @@ void AudioPipeline::PlaybackTask(void* arg) {
     while (self->running_.load()) {
         size_t bytes_recv = 0;
         void* data = xRingbufferReceiveUpTo(
-            self->spk_ringbuf_, &bytes_recv, pdMS_TO_TICKS(50), kPcmBytesPerFrame);
+            self->spk_ringbuf_, &bytes_recv, pdMS_TO_TICKS(50), config::kPcmBytesPerFrame);
         if (data && bytes_recv >= sizeof(int16_t)) {
             const auto* pcm = static_cast<const int16_t*>(data);
             const size_t sample_count = bytes_recv / sizeof(int16_t);

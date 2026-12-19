@@ -9,7 +9,7 @@
 #include "esp_err.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/ringbuf.h"
-#include "audio_config.h"
+#include "config/firmware_config.h"
 #include "hal_i2s.h"
 
 namespace edubot::audio {
@@ -63,16 +63,15 @@ private:
     StaticRingbuffer_t* spk_ringbuf_struct_ = nullptr;
 
     // Speaker reference RingBuffer in PSRAM (feeds 2nd channel to ESP-SR AEC)
-    static constexpr size_t kRefRingBufferBytes = 32 * 1024;
     RingbufHandle_t spk_ref_ringbuf_ = nullptr;
     uint8_t* spk_ref_storage_ = nullptr;
     StaticRingbuffer_t* spk_ref_struct_ = nullptr;
 
     // Pre-allocated static/PSRAM working buffers (ZERO heap alloc in 60ms audio hot loops)
-    std::array<int16_t, kSamplesPerFrame> capture_pcm_buf_{};
-    std::array<uint8_t, kMaxOpusPacketBytes> opus_tx_buf_{};
-    std::array<int16_t, kSamplesPerFrame> decode_pcm_buf_{};
-    std::array<int16_t, (kSampleRateHz * 90) / 1000> sfx_note_buf_{};
+    std::array<int16_t, config::kSamplesPerFrame> capture_pcm_buf_{};
+    std::array<uint8_t, config::kMaxOpusPacketBytes> opus_tx_buf_{};
+    std::array<int16_t, config::kSamplesPerFrame> decode_pcm_buf_{};
+    std::array<int16_t, (config::kSampleRateHz * 90) / 1000> sfx_note_buf_{};
     std::array<int16_t, 512> wav_read_buf_{};
 
     // Dynamic ESP-SR AFE feed staging buffers (allocated ONCE in Init() according to get_feed_chunksize)

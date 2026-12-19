@@ -13,7 +13,7 @@
 #include "esp_random.h"
 #include "lvgl.h"
 #include "sdkconfig.h"
-#include "board_config.h"
+#include "config/firmware_config.h"
 
 #ifdef CONFIG_EDUBOT_DISPLAY_GC9A01
 #include "esp_lcd_gc9a01.h"
@@ -174,47 +174,47 @@ std::string DisplayUI::SanitizeForDisplay(const std::string& utf8_text) {
 }
 
 esp_err_t DisplayUI::Init() {
-    // 1. Configure PWM Backlight on GPIO 13 (5kHz LEDC) for night dimming
+    // 1. Configure PWM Backlight (LEDC) for flicker-free night dimming
     ledc_timer_config_t bl_timer = {};
     bl_timer.speed_mode = LEDC_LOW_SPEED_MODE;
-    bl_timer.timer_num = LEDC_TIMER_0;
+    bl_timer.timer_num = config::kBacklightLedcTimer;
     bl_timer.duty_resolution = LEDC_TIMER_10_BIT;
-    bl_timer.freq_hz = 5000;
+    bl_timer.freq_hz = config::kBacklightPwmFreqHz;
     bl_timer.clk_cfg = LEDC_AUTO_CLK;
     ESP_ERROR_CHECK(ledc_timer_config(&bl_timer));
 
     ledc_channel_config_t bl_chan = {};
-    bl_chan.gpio_num = board::kPinLcdBlk;
+    bl_chan.gpio_num = config::kPinLcdBlk;
     bl_chan.speed_mode = LEDC_LOW_SPEED_MODE;
-    bl_chan.channel = LEDC_CHANNEL_0;
-    bl_chan.timer_sel = LEDC_TIMER_0;
+    bl_chan.channel = config::kBacklightLedcChannel;
+    bl_chan.timer_sel = config::kBacklightLedcTimer;
     bl_chan.duty = 0;
     ESP_ERROR_CHECK(ledc_channel_config(&bl_chan));
 
-    // 2. Initialize SPI2_HOST bus (SCLK=12, MOSI=11)
+    // 2. Initialize SPI2_HOST bus
     spi_bus_config_t buscfg = {};
-    buscfg.sclk_io_num = board::kPinLcdSclk;
-    buscfg.mosi_io_num = board::kPinLcdMosi;
+    buscfg.sclk_io_num = config::kPinLcdSclk;
+    buscfg.mosi_io_num = config::kPinLcdMosi;
     buscfg.miso_io_num = -1;
     buscfg.quadwp_io_num = -1;
     buscfg.quadhd_io_num = -1;
-    buscfg.max_transfer_sz = CONFIG_EDUBOT_DISPLAY_WIDTH * 40 * sizeof(uint16_t);
-    ESP_ERROR_CHECK(spi_bus_initialize(board::kDisplaySpiHost, &buscfg, SPI_DMA_CH_AUTO));
+    buscfg.max_transfer_sz = config::kDisplayWidth * config::kDisplayBufferLines * sizeof(uint16_t);
+    ESP_ERROR_CHECK(spi_bus_initialize(config::kDisplaySpiHost, &buscfg, SPI_DMA_CH_AUTO));
 
     esp_lcd_panel_io_handle_t io_handle = nullptr;
     esp_lcd_panel_io_spi_config_t io_config = {};
-    io_config.dc_gpio_num = board::kPinLcdDc;
-    io_config.cs_gpio_num = board::kPinLcdCs;
-    io_config.pclk_hz = 40 * 1000 * 1000;
+    io_config.dc_gpio_num = config::kPinLcdDc;
+    io_config.cs_gpio_num = config::kPinLcdCs;
+    io_config.pclk_hz = config::kDisplaySpiClockHz;
     io_config.lcd_cmd_bits = 8;
     io_config.lcd_param_bits = 8;
     io_config.spi_mode = 0;
     io_config.trans_queue_depth = 10;
-    ESP_ERROR_CHECK(esp_lcd_new_panel_io_spi(board::kDisplaySpiHost, &io_config, &io_handle));
+    ESP_ERROR_CHECK(esp_lcd_new_panel_io_spi(config::kDisplaySpiHost, &io_config, &io_handle));
 
     esp_lcd_panel_handle_t panel_handle = nullptr;
     esp_lcd_panel_dev_config_t panel_config = {};
-    panel_config.reset_gpio_num = board::kPinLcdRst;
+    panel_config.reset_gpio_num = config::kPinLcdRst;
     panel_config.bits_per_pixel = 16;
 
 #ifdef CONFIG_EDUBOT_DISPLAY_GC9A01
@@ -237,10 +237,10 @@ esp_err_t DisplayUI::Init() {
     lvgl_port_display_cfg_t disp_cfg = {};
     disp_cfg.io_handle = io_handle;
     disp_cfg.panel_handle = panel_handle;
-    disp_cfg.buffer_size = CONFIG_EDUBOT_DISPLAY_WIDTH * 40;
+    disp_cfg.buffer_size = config::kDisplayWidth * config::kDisplayBufferLines;
     disp_cfg.double_buffer = true;
-    disp_cfg.hres = CONFIG_EDUBOT_DISPLAY_WIDTH;
-    disp_cfg.vres = CONFIG_EDUBOT_DISPLAY_HEIGHT;
+    disp_cfg.hres = config::kDisplayWidth;
+    disp_cfg.vres = config::kDisplayHeight;
     disp_cfg.monochrome = false;
     disp_cfg.color_format = LV_COLOR_FORMAT_RGB565;
     disp_cfg.flags.buff_dma = true;
@@ -256,7 +256,7 @@ esp_err_t DisplayUI::Init() {
         // Vector face container (eyes, crescent smile eyes, blush cheeks, mouth arc, Zzz)
         lv_obj_t* face_box = lv_obj_create(scr);
         lv_obj_remove_style_all(face_box);
-        lv_obj_set_size(face_box, CONFIG_EDUBOT_DISPLAY_WIDTH - 20, 124);
+        lv_obj_set_size(face_box, config::kDisplayWidth - 20, 124);
         lv_obj_align(face_box, LV_ALIGN_CENTER, 0, -14);
         face_box_ = face_box;
 
@@ -311,7 +311,7 @@ esp_err_t DisplayUI::Init() {
         lbl_status_ = status;
 
         lv_obj_t* sub = lv_label_create(scr);
-        lv_obj_set_width(sub, CONFIG_EDUBOT_DISPLAY_WIDTH - 24);
+        lv_obj_set_width(sub, config::kDisplayWidth - 24);
         lv_label_set_long_mode(sub, LV_LABEL_LONG_WRAP);
         lv_obj_set_style_text_align(sub, LV_TEXT_ALIGN_CENTER, 0);
         lv_obj_set_style_text_color(sub, lv_color_hex(0xF8FAFC), 0);
@@ -321,7 +321,7 @@ esp_err_t DisplayUI::Init() {
         lbl_subtitle_ = sub;
 
         lv_obj_t* bar = lv_bar_create(scr);
-        lv_obj_set_size(bar, CONFIG_EDUBOT_DISPLAY_WIDTH - 48, 14);
+        lv_obj_set_size(bar, config::kDisplayWidth - 48, 14);
         lv_obj_align(bar, LV_ALIGN_CENTER, 0, 34);
         lv_bar_set_range(bar, 0, 100);
         lv_obj_add_flag(bar, LV_OBJ_FLAG_HIDDEN);
@@ -336,17 +336,17 @@ esp_err_t DisplayUI::Init() {
         lvgl_port_unlock();
     }
 
-    SetBacklightPercent(85);
+    SetBacklightPercent(config::kBacklightDefaultPercent);
     ESP_LOGI(kTag, "LVGL Vector Display UI initialized (%dx%d)",
-             CONFIG_EDUBOT_DISPLAY_WIDTH, CONFIG_EDUBOT_DISPLAY_HEIGHT);
+             config::kDisplayWidth, config::kDisplayHeight);
     return ESP_OK;
 }
 
 void DisplayUI::SetBacklightPercent(int percent) {
     int clamped = std::clamp(percent, 0, 100);
     uint32_t duty = static_cast<uint32_t>((clamped * 1023) / 100);
-    ledc_set_duty(LEDC_LOW_SPEED_MODE, LEDC_CHANNEL_0, duty);
-    ledc_update_duty(LEDC_LOW_SPEED_MODE, LEDC_CHANNEL_0);
+    ledc_set_duty(LEDC_LOW_SPEED_MODE, config::kBacklightLedcChannel, duty);
+    ledc_update_duty(LEDC_LOW_SPEED_MODE, config::kBacklightLedcChannel);
 }
 
 void DisplayUI::ApplyEmotionVisuals(const std::string& emotion) {

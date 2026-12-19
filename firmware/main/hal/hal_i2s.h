@@ -4,7 +4,7 @@
 #include <cstddef>
 #include <cstdint>
 #include "esp_err.h"
-#include "audio_config.h"
+#include "config/firmware_config.h"
 
 namespace edubot::hal {
 
@@ -27,12 +27,12 @@ public:
 private:
     void* rx_handle_ = nullptr;
     void* tx_handle_ = nullptr;
-    int volume_percent_ = audio::kDefaultVolumePercent;
+    int volume_percent_ = config::kDefaultVolumePercent;
     bool amp_enabled_ = false;
 
     // Pre-allocated static buffers (zero heap allocation during 60ms audio loops)
-    std::array<int32_t, audio::kSamplesPerFrame> mic_raw32_buf_{};
-    std::array<int16_t, audio::kSamplesPerFrame> spk_scaled_buf_{};
+    std::array<int32_t, config::kSamplesPerFrame> mic_raw32_buf_{};
+    std::array<int16_t, config::kSamplesPerFrame> spk_scaled_buf_{};
 };
 
 }  // namespace edubot::hal

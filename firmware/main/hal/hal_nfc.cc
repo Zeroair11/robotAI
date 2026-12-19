@@ -8,13 +8,11 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "sdkconfig.h"
-#include "board_config.h"
+#include "config/firmware_config.h"
 
 namespace edubot::hal {
 
 static constexpr const char* kTag = "HAL_NFC";
-static constexpr uint16_t kPn532I2cAddr = 0x24;
-static constexpr int64_t kDebounceUs = 2500000;  // 2.5s debounce between repeated swipes
 
 HalNfcReader::~HalNfcReader() {
     running_.store(false);
@@ -37,9 +35,9 @@ esp_err_t HalNfcReader::Init(CardScannedCallback on_card_scanned) {
     return ESP_OK;
 #else
     i2c_master_bus_config_t bus_cfg = {};
-    bus_cfg.i2c_port = board::kI2cPort;
-    bus_cfg.sda_io_num = board::kPinI2cSda;
-    bus_cfg.scl_io_num = board::kPinI2cScl;
+    bus_cfg.i2c_port = config::kI2cPort;
+    bus_cfg.sda_io_num = config::kPinI2cSda;
+    bus_cfg.scl_io_num = config::kPinI2cScl;
     bus_cfg.clk_source = I2C_CLK_SRC_DEFAULT;
     bus_cfg.glitch_ignore_cnt = 7;
     bus_cfg.flags.enable_internal_pullup = true;
@@ -47,22 +45,22 @@ esp_err_t HalNfcReader::Init(CardScannedCallback on_card_scanned) {
     i2c_master_bus_handle_t bus = nullptr;
     if (i2c_new_master_bus(&bus_cfg, &bus) != ESP_OK || !bus) {
         ESP_LOGW(kTag, "I2C bus init failed on GPIO%d/%d; NFC skipped safely",
-                 board::kPinI2cSda, board::kPinI2cScl);
+                 config::kPinI2cSda, config::kPinI2cScl);
         return ESP_OK;
     }
     i2c_bus_ = bus;
 
     // Non-fatal probe so boards without PN532 attached continue booting normally
-    if (i2c_master_probe(bus, kPn532I2cAddr, 100) != ESP_OK) {
+    if (i2c_master_probe(bus, config::kNfcPn532I2cAddr, 100) != ESP_OK) {
         ESP_LOGW(kTag, "No PN532 NFC module detected at I2C 0x%02X (GPIO%d/%d); continuing without NFC",
-                 kPn532I2cAddr, board::kPinI2cSda, board::kPinI2cScl);
+                 config::kNfcPn532I2cAddr, config::kPinI2cSda, config::kPinI2cScl);
         return ESP_OK;
     }
 
     i2c_device_config_t dev_cfg = {};
     dev_cfg.dev_addr_length = I2C_ADDR_BIT_LEN_7;
-    dev_cfg.device_address = kPn532I2cAddr;
-    dev_cfg.scl_speed_hz = 100000;
+    dev_cfg.device_address = config::kNfcPn532I2cAddr;
+    dev_cfg.scl_speed_hz = config::kI2cClockHz;
 
     i2c_master_dev_handle_t dev = nullptr;
     if (i2c_master_bus_add_device(bus, &dev_cfg, &dev) != ESP_OK || !dev) {
@@ -72,7 +70,7 @@ esp_err_t HalNfcReader::Init(CardScannedCallback on_card_scanned) {
     i2c_dev_ = dev;
 
     if (!ProbePn532() || !ConfigureSam()) {
-        ESP_LOGW(kTag, "PN532 handshake failed on I2C 0x%02X; disabling NFC gracefully", kPn532I2cAddr);
+        ESP_LOGW(kTag, "PN532 handshake failed on I2C 0x%02X; disabling NFC gracefully", config::kNfcPn532I2cAddr);
         return ESP_OK;
     }
 
@@ -80,7 +78,7 @@ esp_err_t HalNfcReader::Init(CardScannedCallback on_card_scanned) {
     running_.store(true);
     xTaskCreate(PollTask, "nfc_poll", 3072, this, 4, nullptr);
     ESP_LOGI(kTag, "PN532 NFC reader active on I2C GPIO%d(SDA)/GPIO%d(SCL)",
-             board::kPinI2cSda, board::kPinI2cScl);
+             config::kPinI2cSda, config::kPinI2cScl);
     return ESP_OK;
 #endif
 }
@@ -198,7 +196,7 @@ void HalNfcReader::PollTask(void* arg) {
         std::string uid;
         if (self->PollTypeAUid(uid)) {
             const int64_t now = esp_timer_get_time();
-            if (uid != self->last_uid_ || (now - self->last_scan_us_) >= kDebounceUs) {
+            if (uid != self->last_uid_ || (now - self->last_scan_us_) >= config::kNfcDebounceUs) {
                 self->last_uid_ = uid;
                 self->last_scan_us_ = now;
                 ESP_LOGI(kTag, "NFC Card scanned: UID=%s", uid.c_str());
@@ -207,7 +205,7 @@ void HalNfcReader::PollTask(void* arg) {
                 }
             }
         }
-        vTaskDelay(pdMS_TO_TICKS(250));
+        vTaskDelay(pdMS_TO_TICKS(config::kNfcPollIntervalMs));
     }
     vTaskDelete(nullptr);
 }

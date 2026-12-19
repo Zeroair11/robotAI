@@ -10,7 +10,7 @@
 #include "esp_system.h"
 #include "mbedtls/sha256.h"
 #include "sdkconfig.h"
-#include "board_config.h"
+#include "config/firmware_config.h"
 
 namespace edubot::protocol {
 
@@ -33,11 +33,11 @@ OtaCheckResult OtaClient::CheckActivationAndOta(const std::string& server_base_u
 
     cJSON* body = cJSON_CreateObject();
     cJSON_AddStringToObject(body, "mac_address", mac_address.c_str());
-    cJSON_AddStringToObject(body, "chip_model", board::kChipModel);
-    cJSON_AddStringToObject(body, "board_profile", board::kBoardProfile);
-    cJSON_AddStringToObject(body, "firmware_version", CONFIG_EDUBOT_FIRMWARE_VERSION);
-    cJSON_AddNumberToObject(body, "flash_size_mb", board::kFlashSizeMB);
-    cJSON_AddNumberToObject(body, "psram_size_mb", board::kPsramSizeMB);
+    cJSON_AddStringToObject(body, "chip_model", config::kChipModel);
+    cJSON_AddStringToObject(body, "board_profile", config::kBoardProfile);
+    cJSON_AddStringToObject(body, "firmware_version", config::kFirmwareVersion);
+    cJSON_AddNumberToObject(body, "flash_size_mb", config::kFlashSizeMB);
+    cJSON_AddNumberToObject(body, "psram_size_mb", config::kPsramSizeMB);
     char* body_str = cJSON_PrintUnformatted(body);
     cJSON_Delete(body);
 
@@ -45,7 +45,7 @@ OtaCheckResult OtaClient::CheckActivationAndOta(const std::string& server_base_u
     esp_http_client_config_t cfg = {};
     cfg.url = url.c_str();
     cfg.method = HTTP_METHOD_POST;
-    cfg.timeout_ms = 10000;
+    cfg.timeout_ms = static_cast<int>(config::kOtaCheckTimeoutMs);
     cfg.event_handler = [](esp_http_client_event_t* evt) -> esp_err_t {
         if (evt->event_id == HTTP_EVENT_ON_DATA && evt->user_data && evt->data_len > 0) {
             auto* buf = static_cast<std::string*>(evt->user_data);
@@ -119,7 +119,7 @@ esp_err_t OtaClient::PerformOtaUpdate(const OtaCheckResult& info, ProgressCallba
 
     esp_http_client_config_t cfg = {};
     cfg.url = info.firmware_url.c_str();
-    cfg.timeout_ms = 20000;
+    cfg.timeout_ms = static_cast<int>(config::kOtaDownloadTimeoutMs);
     esp_http_client_handle_t client = esp_http_client_init(&cfg);
     if (esp_http_client_open(client, 0) != ESP_OK) {
         esp_http_client_cleanup(client);
